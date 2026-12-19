@@ -5,6 +5,9 @@ on:
     branches: [main, master]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -33,3 +36,12 @@ jobs:
           name: LandOfFire-apk
           path: app/build/outputs/apk/**/*.apk
           if-no-files-found: error
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk LandOfFire-v0.2-debug.apk
+          cp app/build/outputs/apk/release/app-release.apk LandOfFire-v0.2-release.apk
+          gh release delete v0.2 --yes --cleanup-tag || true
+          gh release create v0.2 LandOfFire-v0.2-debug.apk LandOfFire-v0.2-release.apk --title "Land of Fire v0.2" --notes "APK build"
