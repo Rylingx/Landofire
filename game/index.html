@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="az">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0b0d10">
+<title>LAND OF FIRE</title>
+<link rel="stylesheet" href="styles.css">
+<link rel="preload" href="assets/fonts/hud-digits.woff" as="font" type="font/woff" crossorigin>
+<script>
+  // Three.js is pinned to 0.160.0. If ./vendor/three exists (offline build) it is used,
+  // otherwise the same pinned version is loaded from the CDN. Must run before any module script.
+  (function () {
+    var V = '0.160.0', base = 'https://cdn.jsdelivr.net/npm/three@' + V + '/', local = false;
+    try {
+      var x = new XMLHttpRequest();
+      x.open('HEAD', 'vendor/three/build/three.module.js', false);
+      x.send();
+      local = x.status === 200;
+    } catch (e) {}
+    if (local) base = './vendor/three/';
+    var s = document.createElement('script');
+    s.type = 'importmap';
+    s.textContent = JSON.stringify({ imports: { 'three': base + 'build/three.module.js', 'three/addons/': base + 'examples/jsm/' } });
+    document.head.appendChild(s);
+  })();
+</script>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="ui"></div>
+<div id="boot"><div class="boot-box"><h1>LAND OF FIRE</h1><p>Yüklənir…</p></div></div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, apk-v0.9]
   workflow_dispatch:
 
 permissions:
@@ -20,16 +20,19 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Install SDK, NDK, CMake
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Test game and fetch Three.js
         run: |
-          SDKM=$(ls $ANDROID_HOME/cmdline-tools/*/bin/sdkmanager | head -1)
-          yes | $SDKM --licenses > /dev/null || true
-          $SDKM "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
+          (cd game && npm run check && npm test)
+          sh tools/fetch-three.sh
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Build debug + release APK
-        run: ./gradlew assembleDebug assembleRelease --no-daemon --stacktrace
+      - name: Build release APK
+        run: ./gradlew assembleRelease --no-daemon --stacktrace
 
       - uses: actions/upload-artifact@v4
         with:
@@ -41,7 +44,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk LandOfFire-v0.2-debug.apk
-          cp app/build/outputs/apk/release/app-release.apk LandOfFire-v0.2-release.apk
-          gh release delete v0.2 --yes --cleanup-tag || true
-          gh release create v0.2 LandOfFire-v0.2-debug.apk LandOfFire-v0.2-release.apk --title "Land of Fire v0.2" --notes "APK build"
+          cp app/build/outputs/apk/release/app-release.apk LandOfFire-v0.9.0.apk
+          gh release delete v0.9.0 --yes --cleanup-tag || true
+          gh release create v0.9.0 LandOfFire-v0.9.0.apk --target "$GITHUB_SHA" --title "Land of Fire v0.9.0" --notes "Yalnız üfüqi rejim, oflayn APK"
