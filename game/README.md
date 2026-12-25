@@ -1,6 +1,34 @@
+## Yeni ağaclar
+
+- Çinar, enliyarpaq ağac, şam və xurma palması (10–12.5 m), real budaqlar, qabıq və yarpaq teksturaları.
+- v22: salxım söyüd, külək, nazik budaqlar və kök, günəşdə yarpaq işıqlanması, 1024 px yarpaq teksturaları; ağac uzaqdan yaxına forma dəyişmir.
+- Model: `src/world/TreeModels.js`; teksturalar: `python3 tools/bake_trees.py`.
+- Uzaq bloklarda sadələşdirilmiş model işləyir. Real telefonda görünüş və FPS hələ yoxlanmayıb.
+
 # LAND OF FIRE — v0.9.0 (oyunçu HUD-u); əvvəlki başlıq: v0.4.1 (Mərhələ 0 + 1 + 2, skinli personaj modeli, geniş səkilər və səki obyektləri, NPC sistemi + realizm yeniləməsi)
 
 HTML5 / JavaScript / Three.js (pinned **0.160.0**) açıq dünya oyunu. Android brauzerində test üçün hazırlanıb.
+
+## Yumruq döyüşü
+
+- Düymələr: VUR (F), GÜCLÜ (G), QORU (Q, basılı saxla). Ardıcıl VUR: düz → çarpaz → yan zərbə (kombo).
+- GÜCLÜ zərbə yıxır və müdafiəni qırır. Zərbələr güc (sarı zolaq) sərf edir.
+- NPC-lərin təxminən 45%-i qarşılıq verir (yumruq atır, qorunur, dövrə vurur), qalanları qaçır. Ətrafdakılar qaçır və ya baxır.
+- Canı bitən NPC huşunu itirir, ~25 san sonra qalxıb qaçır. Sənin canın bitəndə «HƏLAK OLDUN».
+- TƏPİK (R): uzağa itələyir, müdafiəni qırır. Döyüşdə ATLA düyməsi YAYIN olur.
+- Zərbə gəlməzdən dərhal əvvəl QORU bassan rəqib sərsəmləyir, növbəti zərbən güclü olur.
+- Güclü zərbədə qısa donma, nokautda yavaş çəkiliş. Rəqibin yanındakılar köməyə gələ bilər (ən çox 3 nəfər).
+- Ayarlar: `config/game.config.js` → `combat`.
+
+## Asqı sistemi və yaxın kamera
+
+- Kuzov yaylar üzərindədir: qazda burnu qalxır, tormozda yatır, döngədə kənara əyilir, sonra yellənib sakitləşir; səkiyə çıxanda və zərbədə atılır. Təkərlər yerdə qalır.
+- 5 pilləli avtomat sürət qutusu: sürət dəyişəndə kuzov silkələnir, mühərrik səsi pilləyə uyğundur. Təkər cığıltısı, səkiyə çıxanda asqı zərbəsi və kameranın silkələnməsi.
+- Hər təkər yolu ayrıca hiss edir: bir tərəf səkiyə çıxanda maşın əyilir, o təkər qalxır.
+- Yaxındakı trafik maşınları da yaylar üzərindədir.
+- Tormozda maşın döngəyə daha kəskin girir, qazda zəifləyir; çox əyiləndə tutum azalır. Zədəli maşın daha çox yellənir.
+- Sükan ağırlıqlıdır (maşın dönməyə bir az gec başlayır). Sərtlik və əyilmə: `config/game.config.js` → `driving.suspension` və `driving.springs`.
+- Kamera: piyada 5.5 → 3.6 m, maşında 8 → 5.6 m; sürət artanda cəmi bir az geri çəkilir.
 
 ## v0.9.0: oyunçu HUD-u
 
@@ -54,8 +82,8 @@ Kompüterdə: WASD/oxlar, Space, Shift, siçanı sürüşdürərək kamera.
 | `src/player/`, `src/animation/` | `PlayerController`, `ThirdPersonCamera`, `ModelRig` (skinli glTF personaj), ehtiyat kimi prosedural `CharacterRig` |
 | `src/ai/` | **NPC sistemi**: `RoadNetwork` (yol qrafı, zolaqlar, svetoforlar), `PedNetwork` (səki/keçid qrafı), `VehicleAI`, `PedestrianAI`, `NpcSystem` (spawn/despawn, toqquşmalar), `NpcRenderer` (maşın, piyada, svetofor lampaları) |
 | `src/ui/`, `src/systems/` | `TouchControls`, `Hud`, `InputSystem` |
-| `config/` | bütün say/parametrlər (personaj modeli: `player.model`) |
-| `assets/characters/` | `player.glb` (oyunun işlətdiyi model), `source/player_original.glb` (orijinal fayl) |
+| `config/` | bütün say/parametrlər (personaj modeli: `player.model`, piyada modeli: `npc.model`) |
+| `assets/characters/` | `hero.glb` (əsas personaj, 9 152 triangle, teksturalı; `tools/build_hero.py` ilə qurulur), `player.glb` (piyadalar), `source/hero.obj` (redaktə üçün, quad + triangle) |
 
 Yalnız `ThreeRenderingEngine.js` və `index.html` Three.js-i tanıyır (test bunu yoxlayır). Gameplay yalnız interfeyslərlə danışır; handle-lar qeyri-şəffaf tam ədədlərdir.
 

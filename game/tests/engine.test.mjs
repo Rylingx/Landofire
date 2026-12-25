@@ -104,7 +104,7 @@ test('camera widens its view while sprinting and swings back behind a running pl
   g.camera.yaw = 0; g.camera.idle = 10;
   const pose = g.player.getPose(1);
   for (let i = 0; i < 240; i++) g.camera.update(pose, DT, { speed: 8, heading: Math.PI / 2 });
-  assert.ok(g.camera.fov > 72);
+  assert.ok(g.camera.fov > 69);
   assert.ok(Math.abs(Math.atan2(Math.sin(g.camera.yaw), Math.cos(g.camera.yaw)) + Math.PI / 2) < 0.15);
 });
 

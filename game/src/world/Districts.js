@@ -1,6 +1,6 @@
 import { CONFIG } from '../../config/game.config.js';
 import { hash2, makeRng } from '../utils/math.js';
-import { CURB_HEIGHT as CURB, chunkLayout, chunkKind, isUrban, sidewalkOf, terrainHeight, WORLD } from './City.js';
+import { CURB_HEIGHT as CURB, chunkLayout, chunkKind, isUrban, sidewalkOf, roadH, roadV, WORLD } from './City.js';
 import { streetParts, streetFootprint, partCollider, kerbRect } from './StreetFurniture.js';
 
 // Deterministic chunk content (buildings, trees, cars, street furniture, ground paint).
@@ -237,8 +237,6 @@ function carRow(c, sd, o) {
     const x = axis === 'x' ? along : across, z = axis === 'x' ? across : along;
     const col = o.taxi && c.chance(o.taxi) ? 0xf6c21b : c.pick(PAL.car);
     out.cars.push({ x, z, axis, dir: c.chance(0.5) ? 1 : -1, col });
-    const hx = axis === 'x' ? L / 2 : W / 2, hz = axis === 'x' ? W / 2 : L / 2;
-    c.collider({ x, y: 0.75, z, hx, hy: 0.75, hz });
   }
 }
 
@@ -285,8 +283,6 @@ function ringBlock(c, rect, o) {
       const n = cuts.length;
       const spec = o.make(hr, { axis: row.axis, front: row.front, i, n, ri });
       spec.ridge = row.axis;
-      spec.roofEnds = [i === 0, i === n - 1];
-      spec.skip = row.axis === 'x' ? [...(i > 0 ? ['w'] : []), ...(i < n - 1 ? ['e'] : [])] : ['n', 's'];
       c.building(spec);
     });
   });
@@ -623,28 +619,55 @@ function genGov(c) {
   dress(c, { cars: 0.3, treeEvery: 14 });
 }
 
-// ---- outskirts --------------------------------------------------------------------------------
-function genOutskirts(c, kind) {
-  const ox = c.cx * S, oz = c.cz * S, r = (i) => hash2(c.cx * 31 + i, c.cz * 17 - i, seed);
-  const n = kind === 'forest' ? 150 : 14;
-  for (let t = 0; t < n; t++) {
-    const x = (r(400 + t) * 2 - 1) * (HALF - 2), z = (r(500 + t) * 2 - 1) * (HALF - 2);
-    const type = kind === 'forest' ? (r(700 + t) < 0.6 ? 'pine' : 'round') : 'round';
-    c.out.trees.push({ x, z, s: 0.8 + r(600 + t) * 1.0, type, y: terrainHeight(ox + x, oz + z), col: (type === 'pine' ? PAL.pine : PAL.round)[Math.floor(r(800 + t) * 4) % 4] });
+// ---- coastal park (island rim) -----------------------------------------------------------
+// Each side is described as u = along the coast, v = metres from the city edge towards the sea.
+function genShore(c) {
+  const N = WORLD.CITY_RADIUS_CHUNKS, sides = [];
+  if (c.cx > N) sides.push({ pt: (u, v) => [v - HALF, u], road: (e) => roadH(c.cz + e), in: [-1, 0] });
+  if (c.cx < -N) sides.push({ pt: (u, v) => [HALF - v, u], road: (e) => roadH(c.cz + e), in: [1, 0] });
+  if (c.cz > N) sides.push({ pt: (u, v) => [u, v - HALF], road: (e) => roadV(c.cx + e), in: [0, -1] });
+  if (c.cz === -N) sides.push({ pt: (u, v) => [u, HALF - v], road: () => 0, in: [0, 1] });   // northern tip of the side coasts
+  const rect = (s, u0, v0, u1, v1) => { const a = s.pt(u0, v0), b = s.pt(u1, v1); return R(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])); };
+  const paint = (r, y, col) => { c.out.decals.push({ ...r, y, col }); };
+  const path = (r, y, col) => { paint(r, y, col); c.reserve(r); };
+  for (const s of sides) {
+    path(rect(s, -HALF, 98, HALF, 118.8), 0.05, 0xd9d0bb);          // seaside promenade
+    path(rect(s, -HALF, 40, HALF, 45), 0.03, 0xc8bd9d);             // inner walking path
+    for (const e of [-1, 0]) {                                      // every road ends in a paved park entrance
+      const w = s.road(e) / 2, u = e ? -HALF : HALF;
+      if (w) path(rect(s, u, 0, u - Math.sign(u) * w, 98), 0.04, 0xbfb6a2);
+    }
+    c.box(...Object.values(rect(s, -HALF, 118.8, HALF, 119.7)), -1.5, 1, 0x9d968a, 0xd9d3c4);   // stone sea wall
+    c.box(...Object.values(rect(s, -HALF, 119.1, HALF, 119.25)), 1.5, 1.6, 0x3a4248, 0x3a4248, false);
+    const w = rect(s, -HALF, 119.2, HALF, 120);                     // invisible barrier: nobody drives into the sea
+    c.collider({ x: (w.x0 + w.x1) / 2, y: 10, z: (w.z0 + w.z1) / 2, hx: (w.x1 - w.x0) / 2, hy: 20, hz: (w.z1 - w.z0) / 2 });
+    for (let u = -HALF + 6; u < HALF - 4; u += 4) if (u % 12 === 2 || u % 12 === -10) c.box(...Object.values(rect(s, u, 119.1, u + 0.15, 119.25)), 1, 1.5, 0x3a4248, 0x3a4248, false);
+    for (let u = -HALF + 8; u < HALF - 4; u += 12) c.tree(...s.pt(u, 95), 'palm', 1.1, 0.5);
+    for (let u = -HALF + 14; u < HALF - 8; u += 24) {
+      const [x, z] = s.pt(u, 115);
+      bench(c, ...s.pt(u + 8, 115), s.in[0] ? 'z' : 'x');
+      c.out.lamps.push({ x, z, dx: s.in[0], dz: s.in[1] });
+      c.collider({ x, y: 3.5, z, hx: 0.14, hy: 3.5, hz: 0.14 });
+    }
   }
+  for (let i = 0; i < 70; i++) c.tree(c.rnd(2 - HALF, HALF - 2), c.rnd(2 - HALF, HALF - 2), c.chance(0.15) ? 'palm' : 'round', c.rnd(0.9, 1.4), 2);
+  for (const t of c.out.trees) t.y = 0;
 }
 
 // ---------------------------------------------------------------------------------------
 export function generateChunk(cx, cz) {
+  return buildDistrict(cx, cz);
+}
+function buildDistrict(cx, cz) {
   const kind = chunkKind(cx, cz);
   const c = makeCtx(cx, cz, kind);
   const out = c.out;
   if (kind === 'sea') {
     out.water = true;
-    if (cz === -(WORLD.CITY_RADIUS_CHUNKS + 1)) out.colliders.push({ x: 0, y: 10, z: HALF - 0.6, hx: HALF, hy: 20, hz: 0.6 });   // invisible wall at the shoreline
+    if (cz === -(WORLD.CITY_RADIUS_CHUNKS + 1) && Math.abs(cx) <= WORLD.CITY_RADIUS_CHUNKS) out.colliders.push({ x: 0, y: 10, z: HALF - 0.6, hx: HALF, hy: 20, hz: 0.6 });   // invisible wall at the shoreline
     return out;
   }
-  if (!isUrban(kind)) { genOutskirts(c, kind); return out; }
+  if (!isUrban(kind)) { genShore(c); return out; }
   switch (kind) {
     case 'midtown': genTowers(c, { minH: 40, maxH: 200, glass: 0.35, brick: 0.2, gap: 0.8, minLeaf: 23, maxArea: 2200, landmark: cx === -1 && cz === -1 ? 'empire' : cx === 1 && cz === -1 ? 'chrysler' : null }); dress(c, { cars: 0.6, taxi: 0.35, treeEvery: 20 }); break;
     case 'modern': genTowers(c, { minH: 60, maxH: 220, glass: 0.8, brick: 0, gap: 3, minLeaf: 27, maxArea: 3000, plazaChance: 0.18 }); dress(c, { cars: 0.35, treeEvery: 14 }); break;

@@ -1,3 +1,4 @@
+import { makeLook } from './NpcLooks.js';
 import { groundHeight, surfaceOffset } from '../world/WorldData.js';
 import { signalAt } from './RoadNetwork.js';
 import { sidewalkOffset } from './PedNetwork.js';
@@ -12,9 +13,9 @@ import { clamp, lerpAngle } from '../utils/math.js';
 //   FLEE   run away from a car that heads at them or from a player who charges at them
 //   DOWN   knocked over by a car; gets up and walks on
 // Locomotion has a separate layer: velocity smoothing, social avoidance (people, the player, cars), stuck recovery.
-export const PedState = Object.freeze({ WALK: 'walk', WAIT: 'wait', CROSS: 'cross', IDLE: 'idle', WATCH: 'watch', FLEE: 'flee', DOWN: 'down' });
+export const PedState = Object.freeze({ WALK: 'walk', WAIT: 'wait', CROSS: 'cross', IDLE: 'idle', WATCH: 'watch', FLEE: 'flee', FIGHT: 'fight', DOWN: 'down' });
 const DIMS = { radius: 0.3, height: 1.75, stepHeight: 0.4 };
-const { WALK, WAIT, CROSS, IDLE, WATCH, FLEE, DOWN } = PedState;
+const { WALK, WAIT, CROSS, IDLE, WATCH, FLEE, FIGHT, DOWN } = PedState;
 export const onRoad = (x, z) => groundHeight(x, z) - surfaceOffset(x, z) < 0.05;       // carriageway (pavement is raised 0.15 m)
 
 export class Pedestrian {
@@ -29,6 +30,7 @@ export class Pedestrian {
     if (rng() < 0.1) this.walkSpeed *= 0.8;           // some people are slow
     this.arrive = 0.9 + rng() * 0.9; this.goAt = 0; this.gait = rng() * 6.28; this.crowd = 0; this.resume = WALK;
     this.look = { tint: Math.floor(rng() * 6), shirt: Math.floor(rng() * 8), anim: rng() };
+    Object.assign(this.look, makeLook(Math.floor(this.look.anim * 0x7fffffff) ^ id));
 
     this.body = { x: 0, y: 0, z: 0, vy: 0, grounded: true };
     this.x = 0; this.y = 0; this.z = 0; this.px = 0; this.py = 0; this.pz = 0; this.yaw = rng() * 6.28; this.pyaw = this.yaw;
@@ -69,7 +71,20 @@ export class Pedestrian {
   think(ctx) {
     const t = ctx.time, road = onRoad(this.x, this.z);
     this.cooldown = Math.max(0, this.cooldown - 0.2);
-    if (this.state === DOWN) { if (t >= this.until) { this.state = WALK; this.rejoin(ctx); } return; }
+    if (this.state === DOWN) {
+      if (t < this.until) return;
+      const pl = ctx.player;
+      this.state = WALK; this.rejoin(ctx);
+      if (this.grudge && pl) { this.state = FIGHT; this.cool = 0.8; this.swing = null; }               // back on their feet and still angry
+      else if (this.panic && pl) this.startFlee(this.x - pl.x, this.z - pl.z, t, 6);
+      this.panic = false;
+      return;
+    }
+    if (this.state === FIGHT) {                                                                          // give up when the player leaves
+      const pl = ctx.player;
+      if (!pl || pl.driving || pl.down || Math.hypot(pl.x - this.x, pl.z - this.z) > 22) { this.grudge = false; this.swing = null; this.state = WALK; this.rejoin(ctx); }
+      return;
+    }
 
     // a car that is about to run me over?
     if (this.cooldown <= 0 && (road || this.state === CROSS)) {
@@ -141,7 +156,7 @@ export class Pedestrian {
 
   // A horn (or anything loud) at (x, z): people on the road run, others turn round and look.
   startle(x, z, t) {
-    if (this.state === DOWN || this.state === FLEE || this.cooldown > 0) return;
+    if (this.state === DOWN || this.state === FLEE || this.state === FIGHT || this.cooldown > 0) return;
     const dx = this.x - x, dz = this.z - z, d = Math.hypot(dx, dz) || 1;
     if (onRoad(this.x, this.z)) this.startFlee(dx / d, dz / d, t, 0.8 + this.rng() * 0.5);
     else if (this.state === WALK || this.state === IDLE || this.state === WAIT) { this.resume = this.state; this.state = WATCH; this.until = t + 1 + this.rng(); this.cooldown = 4; this.watchAt = { x, z }; }
@@ -232,11 +247,14 @@ export class Pedestrian {
         if (this.steer(ctx)) { dx = this._dx; dz = this._dz; sp = this.pace(ctx); }
         break;
       case FLEE: dx = this.fx; dz = this.fz; sp = this.runSpeed; break;
+      case FIGHT: if (ctx.combat && ctx.player) { const m = ctx.combat.fight(this, dt, ctx.player); dx = m.dx; dz = m.dz; sp = m.speed; } break;
       default: break;
     }
     this.want = sp;
     let tvx = dx * sp, tvz = dz * sp;
-    if (this.state !== DOWN) {
+    if (this.state === FIGHT) {
+      if (this.staggerT > 0) { tvx = this.vx * 0.9; tvz = this.vz * 0.9; }      // knocked back by a punch
+    } else if (this.state !== DOWN) {
       const k = sp > 0 ? 0.9 : 0.35;
       tvx += this.avx * Math.max(sp, 1.2) * k; tvz += this.avz * Math.max(sp, 1.2) * k;
       if (this.nudge > 0) { tvx += -dz * this.nudgeSign * 1.2; tvz += dx * this.nudgeSign * 1.2; }
@@ -258,7 +276,8 @@ export class Pedestrian {
     if (this.state === WATCH) {
       const w = this.watchAt || ctx.player, tx = w ? w.x : this.x, tz = w ? w.z : this.z;
       this.yaw = lerpAngle(this.yaw, Math.atan2(tx - this.x, tz - this.z), 1 - Math.exp(-8 * dt));
-    } else if (this.state === WAIT && this.goAt && this.pending) this.yaw = lerpAngle(this.yaw, Math.atan2(this.pending.ux, this.pending.uz) + 0.9 * Math.sin(ctx.time * 4 + this.gait), 1 - Math.exp(-6 * dt));      // glancing up and down the street
+    } else if (this.state === FIGHT && ctx.player) this.yaw = lerpAngle(this.yaw, Math.atan2(ctx.player.x - this.x, ctx.player.z - this.z), 1 - Math.exp(-12 * dt));
+    else if (this.state === WAIT && this.goAt && this.pending) this.yaw = lerpAngle(this.yaw, Math.atan2(this.pending.ux, this.pending.uz) + 0.9 * Math.sin(ctx.time * 4 + this.gait), 1 - Math.exp(-6 * dt));      // glancing up and down the street
     else if (spd > 0.25) this.yaw = lerpAngle(this.yaw, Math.atan2(this.vx, this.vz), 1 - Math.exp(-10 * dt));
 
     // stuck recovery: slide round whatever blocks the way, as a last resort hop forward along the path

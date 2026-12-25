@@ -23,7 +23,7 @@ export function buildPedNetwork() {
   const addNode = (i, j, c, k, x, z) => {
     const id = nodes.length; nodes.push({ id, i, j, corner: c, kind: k, x, z, out: [] });
     ids.set(key(i, j, c, k), id);
-    const cell = (i - I_MIN) * 8 + (j - I_MIN); if (!byCell.has(cell)) byCell.set(cell, []); byCell.get(cell).push(id);
+    const cell = (i - I_MIN) * (I_MAX - I_MIN + 1) + (j - I_MIN); if (!byCell.has(cell)) byCell.set(cell, []); byCell.get(cell).push(id);
     return id;
   };
   const N = (i, j, c, k) => ids.get(key(i, j, c, k));
@@ -64,7 +64,7 @@ export function buildPedNetwork() {
     const i = Math.max(I_MIN, Math.min(I_MAX, Math.round(x / WORLD.S - 0.5))), j = Math.max(I_MIN, Math.min(I_MAX, Math.round(z / WORLD.S - 0.5)));
     let best = -1, bd = Infinity;
     for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
-      const list = byCell.get((i + di - I_MIN) * 8 + (j + dj - I_MIN)); if (!list) continue;
+      const list = byCell.get((i + di - I_MIN) * (I_MAX - I_MIN + 1) + (j + dj - I_MIN)); if (!list) continue;
       for (const id of list) { const n = nodes[id], d = (n.x - x) ** 2 + (n.z - z) ** 2; if (d < bd) { bd = d; best = id; } }
     }
     return best;

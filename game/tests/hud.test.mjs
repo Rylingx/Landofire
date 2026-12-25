@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../src/core/Game.js';
 import { PlayerStats } from '../src/systems/PlayerStats.js';
-import { formatMoney, formatClock, zoneAt } from '../src/ui/StatusHud.js';
+import { formatMoney, zoneAt } from '../src/ui/StatusHud.js';
 import { NullRenderingEngine } from '../src/engines/rendering/NullRenderingEngine.js';
 import { SimplePhysicsEngine } from '../src/engines/physics/SimplePhysicsEngine.js';
 
@@ -25,11 +25,9 @@ test('armour soaks damage first; money never goes below zero', () => {
 });
 
 test('HUD text formats', () => {
-  assert.equal(formatMoney(0), '$00000000');
-  assert.equal(formatMoney(350), '$00000350');
-  assert.equal(formatClock(17.5), '17:30');
-  assert.equal(formatClock(0), '00:00');
-  assert.equal(zoneAt(0, 0), 'Times Meydanı');
+  assert.equal(formatMoney(0), '$0');
+  assert.equal(formatMoney(350), '$350');
+  assert.equal(zoneAt(0, 0), 'Fəvvarələr Meydanı');
 });
 
 test('a car hit and a long fall cost health, an ordinary jump does not', () => {

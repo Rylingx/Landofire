@@ -78,7 +78,7 @@ export function garland(g, x0, x1, z) {
 export function treeLights(g, x, y, z, s) {
   const col = SIGNS[Math.floor(hash2(Math.floor(x), Math.floor(z), 5) * SIGNS.length)];
   for (let i = 0; i < 14; i++) {
-    const a = i * 2.4, h = 2.4 + (i / 14) * 2, r = 2.25 * s * Math.sin(0.5 + (i / 14) * 2.1);
+    const a = i * 2.4, h = 4.4 + (i / 14) * 3.6, r = 2.8 * s * Math.sin(0.5 + (i / 14) * 2.1);
     const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r, py = y + h * s;
     g.glow.box(px - 0.07, py, pz - 0.07, px + 0.07, py + 0.14, pz + 0.07, col);
   }

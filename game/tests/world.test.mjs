@@ -21,11 +21,12 @@ test('district map: New York centre, Berlin west, Baku north/east, sea beyond', 
   assert.equal(chunkKind(-2, 0), 'pariser');
   assert.equal(chunkKind(-2, -3), 'oldcity');
   assert.equal(chunkKind(2, -3), 'flame');
-  assert.equal(chunkKind(0, -4), 'boulevard');
+  assert.equal(chunkKind(0, -6), 'boulevard');
   assert.equal(chunkKind(3, 3), 'plattenbau');
-  assert.equal(chunkKind(0, -5), 'sea');
-  assert.ok(['forest', 'meadow'].includes(chunkKind(5, 0)));
-  const kinds = new Set(); for (let x = -4; x <= 4; x++) for (let z = -4; z <= 4; z++) kinds.add(chunkKind(x, z));
+  assert.equal(chunkKind(0, -7), 'sea');
+  assert.equal(chunkKind(7, 0), 'shore');
+  assert.equal(chunkKind(8, 0), 'sea');
+  const kinds = new Set(); for (let x = -6; x <= 6; x++) for (let z = -6; z <= 6; z++) kinds.add(chunkKind(x, z));
   assert.ok(kinds.size >= 15, 'city should mix many districts');
 });
 
@@ -33,7 +34,7 @@ test('roads are wide: every street >= 12 m, avenues up to 30 m, consistent along
   for (let i = -4; i <= 3; i++) { assert.ok(roadV(i) >= 12 && roadH(i) >= 12, 'narrow road ' + i); }
   assert.equal(roadH(0), 30);
   assert.equal(roadV(0), 26);
-  assert.equal(roadV(-5), 0); assert.equal(roadV(4), 0); assert.equal(roadH(-5), 0); assert.equal(roadH(4), 0);
+  assert.equal(roadV(-7), 0); assert.equal(roadV(6), 0); assert.equal(roadH(-7), 0); assert.equal(roadH(6), 0);
   for (let cx = -4; cx <= 3; cx++) for (let cz = -4; cz <= 4; cz++) {          // both sides of a road see the same width
     assert.equal(chunkLayout(cx, cz).rE, chunkLayout(cx + 1, cz).rW);
   }
@@ -42,7 +43,7 @@ test('roads are wide: every street >= 12 m, avenues up to 30 m, consistent along
 
 const overlap = (a, b, eps = 1e-6) => a.x0 < b.x1 - eps && a.x1 > b.x0 + eps && a.z0 < b.z1 - eps && a.z1 > b.z0 + eps;
 const fp = (b) => ({ x0: b.x - b.w / 2, x1: b.x + b.w / 2, z0: b.z - b.d / 2, z1: b.z + b.d / 2 });
-function cityChunks() { const l = []; for (let cx = -4; cx <= 4; cx++) for (let cz = -4; cz <= 4; cz++) l.push([cx, cz]); return l; }
+function cityChunks() { const l = []; for (let cx = -6; cx <= 6; cx++) for (let cz = -6; cz <= 6; cz++) l.push([cx, cz]); return l; }
 
 test('buildings stay inside the block, never overlap each other, have colliders and finite numbers', () => {
   for (const [cx, cz] of cityChunks()) {
@@ -110,12 +111,12 @@ test('spawn point (Times Square plaza centre) is free and open', () => {
   assert.ok(Math.abs(flatHeight(SPAWN.x, SPAWN.z) - CURB_HEIGHT) < 1e-9);
 });
 
-test('terrain is flat in the city, continuous at the border, hilly outside, sea to the north', () => {
+test('terrain is flat in the city, continuous at the border, sea all around', () => {
   assert.equal(terrainHeight(0, 0), 0);
   assert.equal(terrainHeight(WORLD.FLAT_RADIUS, 0), 0);
   let max = 0;
   for (let x = WORLD.FLAT_RADIUS; x < WORLD.FLAT_RADIUS + 800; x += 3) max = Math.max(max, terrainHeight(x, 40));
-  assert.ok(max > 2, 'hills expected');
+  assert.equal(max, 0, 'flat coast, then sea floor');
   const a = terrainHeight(WORLD.FLAT_RADIUS + 0.01, 10), b = terrainHeight(WORLD.FLAT_RADIUS - 0.01, 10);
   assert.ok(Math.abs(a - b) < 0.01);
   assert.ok(groundHeight(0, SEA_Z - 5) < SEA_LEVEL, 'sea floor under water');
@@ -256,8 +257,8 @@ test('sidewalk life: bins, bus shelters, cardboard boxes, hydrants and benches f
   assert.ok(n.cartons >= 200, 'cardboard heaps ' + n.cartons);
   assert.ok(n.hydrant >= 50 && n.bench >= 40, 'hydrants/benches');
   assert.deepEqual(generateChunk(1, -1).street, generateChunk(1, -1).street);
-  assert.equal(generateChunk(0, -5).street.length, 0);            // sea
-  assert.equal(generateChunk(6, 0).street.length, 0);             // outskirts
+  assert.equal(generateChunk(0, -7).street.length, 0);            // sea
+  assert.equal(generateChunk(7, 0).street.length, 0);             // outskirts
 });
 
 test('sidewalk objects stay on the pavement, off the junctions, out of buildings, trees and each other', () => {

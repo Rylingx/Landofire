@@ -64,7 +64,7 @@ test('lanes stay on the carriageway', () => {
 
 test('pedestrian graph: crossings sit on the carriageway, sidewalks on the pavement, everything connects', () => {
   const net = buildPedNetwork();
-  assert.equal(net.nodes.length, 8 * 8 * 8);
+  assert.equal(net.nodes.length, 8 * 12 * 12);
   for (const e of net.edges) {
     for (let k = 0.15; k < 1; k += 0.35) {
       const x = e.x0 + e.ux * e.len * k, z = e.z0 + e.uz * e.len * k, h = flatHeight(x, z);
@@ -167,7 +167,7 @@ test('Game: NPCs run next to the player, render through the renderer, and are cl
   for (let i = 0; i < 300; i++) { game.update(DT); if (i % 2 === 0) game.render(0.5, DT * 2); }
   const near = game.npc.peds[0]; game.player.body.x = near.x + 4; game.player.body.z = near.z;      // walk into the crowd
   for (let i = 0; i < 300; i++) { game.update(DT); if (i % 2 === 0) game.render(0.5, DT * 2); }
-  assert.equal(game.npc.vehicles.length, game.npc.budget.cars);
+  assert.equal(game.npc.vehicles.filter((v) => !v.external).length, game.npc.budget.cars);
   const skinned = [...renderer.objects.values()].filter((o) => o.model && o.template).length;
   assert.ok(skinned > 0 && skinned <= game.npc.budget.skinned, 'animated pedestrians come from the pool: ' + skinned);
   const before = renderer.objects.size;
@@ -247,4 +247,13 @@ test('drivers roll up carefully past someone waiting at the kerb', () => {
   p.state = PedState.WAIT; p.pending = npc.net.edges.find((e) => e.type === 'cross'); p.teleport(v.sx[k] + v.stz[k] * 2.4, v.sz[k] - v.stx[k] * 2.4);
   v.thinkT = 0; v.update(DT, npc.ctx);
   assert.ok(v.caution < Infinity && v.v0 <= Math.max(3, v.caution) + 1e-9, 'caution ' + v.caution + ' v0 ' + v.v0);
+});
+
+test('faces: different noses, eyes and mouths reshape the face only', async () => {
+  const { warpFace } = await import('../src/ai/NpcLooks.js');
+  const points = [0, 1.604, 0.1, 0.035, 1.647, 0.09, 0.015, 1.567, 0.09, 0.3, 0.9, 0.05, 0, 1.75, 0];
+  const out = warpFace([...points], { nose: 3, eyes: 1, mouth: 1, jaw: 0 });
+  assert.notDeepEqual(out.slice(0, 9), points.slice(0, 9));
+  assert.deepEqual(out.slice(9), points.slice(9), 'hands and crown must not move');
+  assert.deepEqual(warpFace([...points], { nose: 0, eyes: 0, mouth: 0, jaw: 0 }), points);
 });

@@ -19,6 +19,15 @@ export class RenderingEngine {
   async loadModelTemplate(/* url, opts */) { throw new Error('not implemented'); }
   instantiateModel(/* template, { tint } */) { throw new Error('not implemented'); }
   getAnimationNames(/* handle */) { throw new Error('not implemented'); }
+  setNodeRotation(/* handle, name, x, y */) { throw new Error('not implemented'); }
+  setNodePose(/* handle, name, position, rotation */) { throw new Error('not implemented'); }
+  setNodeLift(/* handle, name, rest, lift */) { throw new Error('not implemented'); }
+  setNodeVisible(/* handle, name, visible */) { throw new Error('not implemented'); }
+  setNodePaint(/* handle, name, color */) { throw new Error('not implemented'); }
+  deformNode(/* handle, name, fn(x, y, z, out) or null */) { throw new Error('not implemented'); }
+  // Dresses a copy of the NPC model (colours, sleeves, cap) from a look made by src/ai/NpcLooks.js.
+  setCharacterLook(/* handle, look */) { throw new Error('not implemented'); }
+  enableCulling(/* handle */) { throw new Error('not implemented'); }
   // Cross-fades the model to a clip. opts: { fade (s), speed (time scale), time (start/hold position in s), paused }
   playAnimation(/* handle, name, opts */) { throw new Error('not implemented'); }
   updateAnimations(/* dt */) { throw new Error('not implemented'); }

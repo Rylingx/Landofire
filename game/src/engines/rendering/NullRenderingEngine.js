@@ -30,6 +30,14 @@ export class NullRenderingEngine extends RenderingEngine {
     Object.assign(o, { model: true, template, tint, clips: this.objects.get(template).clips, anim: null, animCalls: 0 });
     return id;
   }
+  setCharacterLook(h, look) { this.objects.get(h).look = look; }
+  setNodeRotation(h, name, x, y) { const o = this.objects.get(h); (o.nodes ||= {})[name] = { ...o.nodes?.[name], x, y }; }
+  setNodePose(h, name, position, rotation) { const o = this.objects.get(h); (o.nodes ||= {})[name] = { ...o.nodes?.[name], position, rotation }; }
+  setNodeLift(h, name, rest, lift) { const o = this.objects.get(h); (o.nodes ||= {})[name] = { ...o.nodes?.[name], lift }; }
+  setNodeVisible(h, name, visible) { const o = this.objects.get(h); (o.nodes ||= {})[name] = { ...o.nodes?.[name], visible }; }
+  setNodePaint(h, name, color) { const o = this.objects.get(h); (o.nodes ||= {})[name] = { ...o.nodes?.[name], color }; }
+  enableCulling() {}
+  deformNode(h, name, fn) { const o = this.objects.get(h); (o.deformed ||= {})[name] = !!fn; }
   getAnimationNames(h) { return this.objects.get(h)?.clips ?? []; }
   playAnimation(h, name, opts = {}) { const o = this.objects.get(h); if (o?.clips.includes(name)) { o.anim = { name, ...opts }; o.animCalls++; } }
   updateAnimations(dt) { this.animTime = (this.animTime ?? 0) + dt; }

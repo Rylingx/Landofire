@@ -4,7 +4,7 @@ export class InputSystem {
   constructor() {
     this.move = { x: 0, y: 0 };        // x: right+, y: forward+ (range -1..1)
     this.look = { dx: 0, dy: 0 };      // accumulated camera delta since last consume (radians)
-    this.buttons = { jump: false, sprint: false, interact: false, gas: false, brake: false };
+    this.buttons = { jump: false, sprint: false, interact: false, gas: false, brake: false, punch: false, heavy: false, block: false, kick: false, crouch: false };
     this._pressed = new Set();         // edge-triggered presses
     this._keys = new Set();
     this._unbind = [];
@@ -59,7 +59,7 @@ export class InputSystem {
   endFrame() { this._pressed.clear(); }
 
   bindKeyboard(target = window) {
-    const map = { Space: 'jump', ShiftLeft: 'sprint', ShiftRight: 'sprint', KeyE: 'interact' };
+    const map = { Space: 'jump', ShiftLeft: 'sprint', ShiftRight: 'sprint', KeyE: 'interact', KeyF: 'punch', KeyG: 'heavy', KeyQ: 'block', KeyR: 'kick', KeyC: 'crouch' };
     const refresh = () => {
       const k = this._keys;
       this.setMove((k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0),

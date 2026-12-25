@@ -15,28 +15,36 @@ const S = CONFIG.world.chunkSize;
 const HALF = S / 2;
 const seed = CONFIG.world.seed;
 
-export const CITY_RADIUS_CHUNKS = 4;
+export const CITY_RADIUS_CHUNKS = 6;
 export const CURB_HEIGHT = 0.15;
 export const FLAT_RADIUS = (CITY_RADIUS_CHUNKS + 0.5) * S;       // 540 m
 export const SEA_Z = -FLAT_RADIUS;                               // everything north of this is sea
 export const SEA_LEVEL = -0.35;
 const SEABED = -4;
+// The whole map is one island: city + a ring of coastal park, open sea on every side.
+const SHORE = CITY_RADIUS_CHUNKS + 1, EDGE = (SHORE + 0.5) * S;
+export const ISLAND = Object.freeze({ x0: -EDGE, x1: EDGE, z0: SEA_Z, z1: EDGE });
+export const inSea = (x, z) => x < ISLAND.x0 || x > ISLAND.x1 || z < ISLAND.z0 || z > ISLAND.z1;
 
 export const chunkKey = (cx, cz) => cx + ',' + cz;
 export const worldToChunk = (v) => Math.floor((v + HALF) / S);
 export const chunkCenter = (c) => c * S;
 
-// Row = cz (-4..4, top row is the sea front), column = cx (-4..4).
+// Row = cz (-6..6, top row is the sea front), column = cx (-6..6). The inner 9x9 is the old centre.
 const MAP = [
-  'BBBBBBBBB',
-  'OOONNNFQD',
-  'OONNMMQDD',
-  'EEEMMMMDD',
-  'KKGETMMDD',
-  'KKEECRRLL',
-  'EEERCRRLL',
-  'EERRRRHLL',
-  'EERRRRRLL'
+  'BBBBBBBBBBBBB',
+  'LLLNNNNDDDDLL',
+  'LLLNNNNNNDDLL',
+  'LLOOONNNFQDLL',
+  'RKOONNMMQDDDD',
+  'RKEEEMMMMDDDD',
+  'RRKKGETMMDDLL',
+  'LRKKEECRRLLLL',
+  'LREEERCRRLLRR',
+  'QQEERRRRHLLRR',
+  'QQEERRRRRLLRR',
+  'QQRRRRLLRRLLL',
+  'QQQQLLQQQLLLL'
 ];
 const STYLE = {
   B: 'boulevard', O: 'oldcity', N: 'nizami', F: 'flame', Q: 'hillpark', D: 'modern', M: 'midtown', E: 'berlin',
@@ -46,8 +54,8 @@ export const URBAN_KINDS = Object.freeze(Object.values(STYLE));
 
 // Road widths in metres. Index = edge between chunk i and i+1 (N-S roads: columns, E-W roads: rows).
 // Every road keeps one width along its whole length, so avenues stay straight and continuous.
-const V_ROADS = { '-4': 12, '-3': 14, '-2': 22, '-1': 26, '0': 26, '1': 20, '2': 16, '3': 14 };
-const H_ROADS = { '-4': 24, '-3': 14, '-2': 16, '-1': 18, '0': 30, '1': 16, '2': 16, '3': 14 };
+const V_ROADS = { '-6': 14, '-5': 22, '4': 22, '5': 12, '-4': 12, '-3': 14, '-2': 22, '-1': 26, '0': 26, '1': 20, '2': 16, '3': 14 };
+const H_ROADS = { '-6': 24, '-5': 14, '4': 22, '5': 12, '-4': 18, '-3': 14, '-2': 16, '-1': 18, '0': 30, '1': 16, '2': 16, '3': 14 };
 export const roadV = (ix) => V_ROADS[ix] ?? 0;      // N-S road on the EAST edge of chunk column ix
 export const roadH = (iz) => H_ROADS[iz] ?? 0;      // E-W road on the SOUTH edge of chunk row iz
 
@@ -58,9 +66,9 @@ export const SIDEWALK_DEFAULT = 7;
 export const sidewalkOf = (kind) => SIDEWALK[kind] ?? SIDEWALK_DEFAULT;
 
 export function chunkKind(cx, cz) {
-  if (cz <= -(CITY_RADIUS_CHUNKS + 1)) return 'sea';
-  if (Math.abs(cx) <= CITY_RADIUS_CHUNKS && Math.abs(cz) <= CITY_RADIUS_CHUNKS) return STYLE[MAP[cz + 4][cx + 4]];
-  return hash2(cx, cz, seed + 7) < 0.55 ? 'forest' : 'meadow';
+  if (cz < -CITY_RADIUS_CHUNKS || cz > SHORE || Math.abs(cx) > SHORE) return 'sea';
+  if (Math.abs(cx) <= CITY_RADIUS_CHUNKS && Math.abs(cz) <= CITY_RADIUS_CHUNKS) return STYLE[MAP[cz + CITY_RADIUS_CHUNKS][cx + CITY_RADIUS_CHUNKS]];
+  return 'shore';
 }
 export const isUrban = (kind) => URBAN_KINDS.includes(kind);
 
@@ -78,22 +86,21 @@ function valueNoise(x, z, scale) {
   return (a + (b - a) * fx) * (1 - fz) + (c + (d - c) * fx) * fz;
 }
 
-// Rolling hills outside the city; exactly 0 inside the flat city square; sea floor north of the city.
+// Flat island (city relief comes from surfaceOffset), sea floor around it.
 export function terrainHeight(x, z) {
-  if (z < SEA_Z) return SEABED;
-  const edge = Math.max(Math.abs(x), Math.abs(z)) - FLAT_RADIUS;
-  if (edge <= 0) return 0;
-  const k = smooth(clamp(edge / 120, 0, 1)) * smooth(clamp((z - SEA_Z) / 90, 0, 1));
-  return (valueNoise(x, z, 110) * 14 + valueNoise(x, z, 40) * 4) * k;
+  return inSea(x, z) ? SEABED : 0;
 }
 
 // ---- relief: rolling city streets + shallow road depressions ----------------------------
 export const HILL = Object.freeze({ x: 310, z: -320, radius: 210, height: 11 });
-export const RELIEF = Object.freeze({ amplitude: 10, scale: 150, cell: 12 });
+export const RELIEF = Object.freeze({ amplitude: 13, scale: 150, cell: 12 });
 const onCarriageway = (x, z) => {
   const cx = worldToChunk(x), cz = worldToChunk(z), l = chunkLayout(cx, cz), lx = x - cx * S, lz = z - cz * S;
   return !(lx >= l.x0 && lx <= l.x1 && lz >= l.z0 && lz <= l.z1);
 };
+// Further Baku heights: Badamdar / Yasamal slopes in the south-west, Bayil ridge, eastern plateau. Negative = valley.
+export const HILLS = Object.freeze([HILL, { x: -520, z: 430, radius: 300, height: 20 }, { x: -470, z: -80, radius: 230, height: 12 },
+  { x: 500, z: 250, radius: 260, height: 14 }, { x: 80, z: 520, radius: 220, height: -9 }]);
 // 0 = no dip here, 1 = centre of a depression
 export function dipAt(x, z) {
   const C = RELIEF.cell, ix = Math.floor(x / C), iz = Math.floor(z / C);
@@ -107,14 +114,14 @@ export function surfaceOffset(x, z) {
   const inside = FLAT_RADIUS - Math.max(Math.abs(x), Math.abs(z));
   if (inside <= 0) return 0;
   const k = smooth(clamp(inside / 90, 0, 1));
-  const r = Math.min(1, Math.hypot(x - HILL.x, z - HILL.z) / HILL.radius);
-  const hill = HILL.height * smooth(1 - r);                    // one big climb in the north-east
+  let hill = 0;
+  for (const h of HILLS) hill += h.height * smooth(1 - Math.min(1, Math.hypot(x - h.x, z - h.z) / h.radius));
   return (hill + (valueNoise(x + 37, z - 91, RELIEF.scale) - 0.5) * RELIEF.amplitude - 0.13 * dipAt(x, z)) * k;
 }
 
 // Ground height used by physics: terrain outside, raised pavement of each block inside the city.
 export function groundHeight(x, z) {
-  if (z < SEA_Z) return SEABED;
+  if (inSea(x, z)) return SEABED;
   const t = terrainHeight(x, z);
   if (t !== 0 || Math.max(Math.abs(x), Math.abs(z)) > FLAT_RADIUS) return t;
   const cx = worldToChunk(x), cz = worldToChunk(z), lay = chunkLayout(cx, cz);

@@ -1,5 +1,5 @@
 import { hash2 } from '../utils/math.js';
-import { surfaceOffset, dipAt, chunkLayout, WORLD } from './City.js';
+import { surfaceOffset, dipAt, chunkLayout, CURB_HEIGHT, WORLD } from './City.js';
 
 // Small zig-zag cracks on the carriageway (visual only), chunk-local placement, deterministic.
 export function addCracks(g, cx, cz) {
@@ -7,17 +7,35 @@ export function addCracks(g, cx, cz) {
   const roads = [[-H, l.x0, l.z0, l.z1], [l.x1, H, l.z0, l.z1], [l.x0, l.x1, -H, l.z0], [l.x0, l.x1, l.z1, H]];
   roads.forEach(([x0, x1, z0, z1], k) => {
     if (x1 - x0 < 3 || z1 - z0 < 3) return;
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < 12; i++) {
       const r = (n) => hash2(cx * 97 + i, cz * 89 + k, n);
       let x = ox + x0 + 1 + r(1) * (x1 - x0 - 2), z = oz + z0 + 1 + r(2) * (z1 - z0 - 2), a = r(3) * 6.283;
-      for (let s = 0; s < 4; s++) {
+      for (let s = 0; s < 6; s++) {
         a += (r(4 + s) - 0.5) * 1.8;
         const nx = x + Math.cos(a) * 0.45, nz = z + Math.sin(a) * 0.45, wx = -Math.sin(a) * 0.018, wz = Math.cos(a) * 0.018;
         g.quad([x - wx, 0.028, z - wz], [x + wx, 0.028, z + wz], [nx + wx, 0.028, nz + wz], [nx - wx, 0.028, nz - wz], [0, 1, 0], col);
+        if (s === 2) {                                           // side branch
+          const bx = x + Math.cos(a + 1.1) * 0.6, bz = z + Math.sin(a + 1.1) * 0.6;
+          g.quad([x - wx, 0.028, z - wz], [x + wx, 0.028, z + wz], [bx + wx * 0.4, 0.028, bz + wz * 0.4], [bx - wx * 0.4, 0.028, bz - wz * 0.4], [0, 1, 0], col);
+        }
         x = nx; z = nz;
       }
     }
   });
+}
+
+// Pavement detail: paving-slab joints, kerb stones and a few broken slabs.
+export function addSidewalkDetail(g, cx, cz) {
+  const l = chunkLayout(cx, cz), ox = cx * WORLD.S, oz = cz * WORLD.S, y = CURB_HEIGHT + 0.008, W = 2;
+  const x0 = ox + l.x0, x1 = ox + l.x1, z0 = oz + l.z0, z1 = oz + l.z1, joint = [0.3, 0.29, 0.27], stone = [0.62, 0.61, 0.58];
+  g.top(x0, z0, x1, z0 + 0.22, y, stone); g.top(x0, z1 - 0.22, x1, z1, y, stone);
+  g.top(x0, z0, x0 + 0.22, z1, y, stone); g.top(x1 - 0.22, z0, x1, z1, y, stone);
+  for (let x = x0 + 2.4; x < x1 - 1; x += 2.4) { g.top(x, z0 + 0.22, x + 0.04, z0 + W, y, joint); g.top(x, z1 - W, x + 0.04, z1 - 0.22, y, joint); }
+  for (let z = z0 + 2.4; z < z1 - 1; z += 2.4) { g.top(x0 + 0.22, z, x0 + W, z + 0.04, y, joint); g.top(x1 - W, z, x1 - 0.22, z + 0.04, y, joint); }
+  for (let i = 0; i < 10; i++) {
+    const r = (n) => hash2(cx * 41 + i, cz * 37, n + 60), along = x0 + 2 + r(1) * (x1 - x0 - 5), side = r(2) < 0.5 ? z0 + 0.4 : z1 - 1.8;
+    g.top(along, side, along + 0.5 + r(3), side + 0.4 + r(4) * 0.9, y + 0.002, [0.38, 0.36, 0.33]);
+  }
 }
 
 // Bends finished flat city geometry onto the relief. Long triangles are split at edge midpoints

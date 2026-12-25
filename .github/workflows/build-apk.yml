@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [main, master, apk-v0.9]
+    branches: [main, master, apk-v34]
   workflow_dispatch:
 
 permissions:
@@ -44,6 +44,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp app/build/outputs/apk/release/app-release.apk LandOfFire-v0.9.0.apk
-          gh release delete v0.9.0 --yes --cleanup-tag || true
-          gh release create v0.9.0 LandOfFire-v0.9.0.apk --target "$GITHUB_SHA" --title "Land of Fire v0.9.0" --notes "Yalnız üfüqi rejim, oflayn APK"
+          cp app/build/outputs/apk/release/app-release.apk LandOfFire-v34.apk
+          gh release delete v34 --yes --cleanup-tag || true
+          gh release create v34 LandOfFire-v34.apk --target "$GITHUB_SHA" --title "Land of Fire v34" --notes "Yalnız üfüqi rejim, oflayn APK"

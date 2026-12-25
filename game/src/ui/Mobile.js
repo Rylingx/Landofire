@@ -8,8 +8,7 @@ export function setupMobile({ root }) {
   window.addEventListener('pointerdown', keepAwake);
 
   const el = document.documentElement;
-  // APK artıq tam ekran və yalnız üfüqidir, düyməyə ehtiyac yoxdur.
-  if (!el.requestFullscreen || /LandOfFireApk/.test(navigator.userAgent)) return;
+  if (!el.requestFullscreen) return;
   const btn = document.createElement('button');
   btn.className = 'hud-full'; btn.textContent = '⛶'; btn.title = 'Tam ekran';
   btn.addEventListener('click', async () => {

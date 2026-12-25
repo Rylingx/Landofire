@@ -1,15 +1,20 @@
+import { hash2 } from '../utils/math.js';
 import { CONFIG } from '../../config/game.config.js';
 import { GeometryBuilder, hex } from '../utils/GeometryBuilder.js';
 import { generateChunk, chunkKey, worldToChunk, chunkCenter, terrainHeight, isUrban, roadMarkings, WORLD, CURB_HEIGHT, SEA_LEVEL } from './WorldData.js';
 import { surfaceOffset } from './City.js';
-import { addCracks, addRoadWear, drape, anchors, anchorAt, propCentre, lift } from './Relief.js';
+import { addCracks, addRoadWear, addSidewalkDetail, drape, anchors, anchorAt, propCentre, lift } from './Relief.js';
+import { SPECIES, TREE_TEXTURES, speciesOf, treeModel } from './TreeModels.js';
 import { lightPool, garland, treeLights } from './NightLights.js';
-import { drawBuilding, drawProp, drawCar, drawLamp, drawSignal, drawStreet } from './Buildings.js';
+import { drawBuilding, drawProp, drawLamp, drawSignal, drawStreet } from './Buildings.js';
 
 const C = {
   asphalt: hex(0x3a3d41), walk: hex(0x9d9a94), grassA: hex(0x5f8a46), grassB: hex(0x6d9650), rock: hex(0x8a8577),
   stone: hex(0x8f877a), joint: hex(0x625c53), wall: hex(0xcfc7b4), wallTop: hex(0xded7c6), rail: hex(0x2c3035)
 };
+
+// the palette colour only shifts the hue of the leaf texture a little, it must not darken it
+const leafTint = (c) => [16, 8, 0].reduce((out, sh) => out | (Math.round(255 * 0.65 + ((c >> sh) & 255) * 0.5) > 255 ? 255 : Math.round(255 * 0.65 + ((c >> sh) & 255) * 0.5)) << sh, 0);
 
 // Ground, road paint, buildings, props and street furniture of one chunk as one triangle soup.
 // Shared by the game and by tools (preview renders, tests) so both always see the same geometry.
@@ -35,6 +40,7 @@ export function buildChunkGeometry(data, cx, cz, lod) {
         const t = (Math.sin(x * 0.11) * Math.cos(z * 0.13) + 1) / 2;
         return y > 12 ? C.rock : (t > 0.5 ? C.grassA : C.grassB);
       });
+      for (const d of data.decals) g.top(ox + d.x0, oz + d.z0, ox + d.x1, oz + d.z1, d.y, hex(d.col));
     }
 
     const list = urban ? anchors(data, ox, oz) : [], level = new GeometryBuilder();
@@ -56,13 +62,12 @@ export function buildChunkGeometry(data, cx, cz, lod) {
       if (a) place(a.y, () => drawProp(level, p, ox, oz)); else drawProp(g, p, ox, oz);
     }
     if (lod === 0) {
-      for (const c of data.cars) drawCar(g, c, ox, oz);
       for (const l of data.lamps) drawLamp(g, l, ox, oz);
       for (const s of data.signals) drawSignal(g, s, ox, oz);
       for (const it of data.street) drawStreet(g, it, ox, oz);
     }
 
-  if (urban) { if (lod === 0) { addRoadWear(g, cx, cz); addCracks(g, cx, cz); } drape(g, lod); if (!g.glow.isEmpty) drape(g.glow, lod); }
+  if (urban) { if (lod === 0) { addRoadWear(g, cx, cz); addCracks(g, cx, cz); addSidewalkDetail(g, cx, cz); } drape(g, lod); if (!g.glow.isEmpty) drape(g.glow, lod); }
   for (const k of ['p', 'n', 'c']) for (const v of level[k]) g[k].push(v);
   for (const k of ['p', 'n', 'c']) {
     for (const v of level.glow[k]) g.glow[k].push(v);
@@ -152,10 +157,9 @@ export class ChunkManager {
     if (!this._shared) {
       const r = this.renderer;
       this._shared = {
-        vertex: r.createMaterial({ color: 0xffffff, roughness: 0.95 }),
-        trunk: r.createMaterial({ color: 0x5b4636, roughness: 1 }),
-        crown: r.createMaterial({ color: 0xffffff, roughness: 1, flatShading: true }),
-        water: r.createMaterial({ color: 0x2f7fb0, roughness: 0.2, metalness: 0.1 }),
+        vertex: r.createMaterial({ color: 0xffffff, roughness: 0.95, surface: true }),
+        ...Object.fromEntries(Object.entries(TREE_TEXTURES).map(([k, map]) =>
+          [k, r.createMaterial({ map, roughness: 1, foliage: !k.startsWith('bark'), sway: true, vertexColors: true })])),
         glow: r.createGlowMaterial(),
         pool: r.createGlowMaterial({ additive: true }),
         neon: [0, 1, 2].map(() => r.createGlowMaterial())
@@ -249,35 +253,24 @@ export class ChunkManager {
     const handles = [];
     const mesh = (buf, material, extra) => handles.push(r.createMesh({ geometry: { type: 'buffer', ...buf, transient: true }, material, vertexColors: true, ...extra }));
 
-    if (p.water) handles.push(r.createMesh({ geometry: { type: 'plane', w: WORLD.S, h: WORLD.S }, material: m.water, position: [ox, SEA_LEVEL, oz] }));
+    // the sea is one animated ocean surface owned by the rendering engine
     if (p.main) mesh(p.main, m.vertex, { receiveShadow: true, castShadow: true });
     for (const [buf, mat] of [[p.glow, m.glow], [p.pool, m.pool], ...p.neon.map((l, i) => [l, m.neon[i]])]) if (buf) mesh(buf, mat);
 
-    // Trees: one shared trunk mesh + one crown mesh per species, all instanced.
-    if (trees.length) {
-      const trunk = r.createInstancedMesh({ geometry: { type: 'cylinder', rTop: 0.15, rBottom: 0.22, h: 1, segments: 5 }, material: m.trunk, count: trees.length });
-      trees.forEach((t, i) => {
-        const s = t.s;
-        if (t.type === 'palm') r.setInstanceTransform(trunk, i, { position: [ox + t.x, t.y + 3.6 * s, oz + t.z], scale: [s * 0.9, 7.2 * s, s * 0.9] });
-        else r.setInstanceTransform(trunk, i, { position: [ox + t.x, t.y + 1.0 * s, oz + t.z], scale: [s, 2 * s, s] });
-      });
-      r.finalizeInstances(trunk, trees.length);
-      handles.push(trunk);
-      const species = {
-        round: { geometry: { type: 'sphere', r: 1, segments: 8 }, at: (s) => [3.3 * s, [2.1 * s, 1.9 * s, 2.1 * s]] },
-        pine: { geometry: { type: 'cone', r: 1.5, h: 3.5, segments: 6 }, at: (s) => [3.75 * s, [s, s, s]] },
-        palm: { geometry: { type: 'sphere', r: 1, segments: 6 }, at: (s) => [7.3 * s, [2.8 * s, 0.7 * s, 2.8 * s]] }
-      };
-      for (const [name, sp] of Object.entries(species)) {
-        const list = trees.filter((t) => t.type === name);
-        if (!list.length) continue;
-        const crown = r.createInstancedMesh({ geometry: sp.geometry, material: m.crown, count: list.length, castShadow: true });
+    // Trees: per species, one instanced mesh for the wood and one for the leaves.
+    for (const [name, sp] of Object.entries(SPECIES)) {
+      const list = trees.filter((t) => speciesOf(t, cx, cz) === name);
+      if (!list.length) continue;
+      const model = treeModel(name, lod);
+      for (const [part, material] of [['wood', m[sp.bark]], ['leaves', m[sp.leaf]]]) {
+        const im = r.createInstancedMesh({ geometry: { type: 'buffer', ...model[part] }, material, count: list.length, castShadow: lod === 0 });
         list.forEach((t, k) => {
-          const [dy, scale] = sp.at(t.s);
-          r.setInstanceTransform(crown, k, { position: [ox + t.x, t.y + dy, oz + t.z], scale, color: t.col });
+          const h = hash2(Math.floor(ox + t.x), Math.floor(oz + t.z), 17);
+          r.setInstanceTransform(im, k, { position: [ox + t.x, t.y, oz + t.z], rotationY: h * Math.PI * 2, scale: [t.s, t.s * (0.92 + h * 0.18), t.s],
+            color: part === 'leaves' ? leafTint(t.col) : 0xffffff });
         });
-        r.finalizeInstances(crown, list.length);
-        handles.push(crown);
+        r.finalizeInstances(im, list.length);
+        handles.push(im);
       }
     }
 

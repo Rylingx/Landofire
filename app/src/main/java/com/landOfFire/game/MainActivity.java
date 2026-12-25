@@ -72,6 +72,8 @@ public class MainActivity extends Activity {
         if (p.endsWith(".woff")) return "font/woff";
         if (p.endsWith(".wasm")) return "application/wasm";
         if (p.endsWith(".png")) return "image/png";
+        if (p.endsWith(".webp")) return "image/webp";
+        if (p.endsWith(".mp3")) return "audio/mpeg";
         return "application/octet-stream";
     }
 

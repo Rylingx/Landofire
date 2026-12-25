@@ -11,7 +11,7 @@ import { clamp, lerpAngle } from '../utils/math.js';
 //   3. CONTROL    every physics tick an Intelligent Driver Model turns those constraints into acceleration.
 // Each driver has a personality (speed, following distance, reaction time, aggression).
 export const VEHICLE_KINDS = Object.freeze({
-  sedan: { L: 4.5, W: 1.85 }, taxi: { L: 4.5, W: 1.85 }, hatch: { L: 3.9, W: 1.75 }, suv: { L: 4.8, W: 1.95 }, van: { L: 5.5, W: 2.0 }
+  sedan: { L: 4.5, W: 1.85 }, taxi: { L: 4.5, W: 1.85 }, hatch: { L: 3.9, W: 1.75 }, suv: { L: 4.8, W: 1.95 }, van: { L: 5.5, W: 2.0 }, vaz: { L: 4.5, W: 1.85 }
 });
 export const A_MAX = 2.4, B_COMF = 3.2, B_MAX = 8.5;
 const STEP = 1.6, MAX_SAMPLES = 42, PATH_AHEAD = 85, THINK = 1 / 15;
@@ -186,7 +186,7 @@ export class Vehicle {
     const R = this.W / 2 + this.cR + 0.25, R2 = R * R;
 
     for (const o of ctx.vehicles) {
-      if (o === this || !o.alive) continue;
+      if (o === this || !o.alive || o.kerb) continue;
       const ddx = o.x - fx, ddz = o.z - fz, lim = reach + o.L;
       if (ddx * ddx + ddz * ddz > lim * lim) continue;
       // Is o on my route ahead of me and travelling the same way there? Then it is a leader (compare with the route

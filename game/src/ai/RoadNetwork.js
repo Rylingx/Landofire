@@ -9,7 +9,7 @@ import { hash2 } from '../utils/math.js';
 //
 // Directions: 0 = east (+x), 1 = south (+z), 2 = west (-x), 3 = north (-z).  right(d) = d + 1, left(d) = d + 3.
 const S = WORLD.S;
-export const I_MIN = -4, I_MAX = 3;
+export const I_MIN = -WORLD.CITY_RADIUS_CHUNKS, I_MAX = WORLD.CITY_RADIUS_CHUNKS - 1;
 export const DIRS = Object.freeze([[1, 0], [0, 1], [-1, 0], [0, -1]]);
 export const rightOf = (d) => (d + 1) & 3;
 export const leftOf = (d) => (d + 3) & 3;

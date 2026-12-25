@@ -31,15 +31,37 @@ export class PlayerController {
     const wl = Math.hypot(wx, wz) || 1;
     let target = 0;
     if (mag > 0.05) target = input.buttons.sprint ? cfg.sprintSpeed : mag > 0.6 ? cfg.runSpeed : cfg.walkSpeed * (0.5 + mag);
+    if (this.hurt > 0) { this.hurt -= dt; target = Math.min(target, cfg.runSpeed * 0.6); }   // limping after a bad fall
+    if (this.fighting) target = Math.min(target, cfg.walkSpeed * 0.8);                  // planted while punching or blocking
+    this.crouching = !!input.buttons.crouch && body.grounded && !this.fighting;
+    if (this.crouching) target = Math.min(target, cfg.walkSpeed * 0.7);
     const tvx = (wx / wl) * target, tvz = (wz / wl) * target;
-    const control = body.grounded ? 1 : cfg.airControl;
-    const rate = cfg.acceleration * control;
-    const k = 1 - Math.exp(-rate * dt * (target > 0 ? 0.35 : 0.5));
-    this.vx += (tvx - this.vx) * k; this.vz += (tvz - this.vz) * k;
-    if (target === 0 && this.speed < 0.05) { this.vx = 0; this.vz = 0; }
+    // momentum: speed and heading change separately, the way a heavy body does
+    let v = this.speed, dir = v > 0.05 ? Math.atan2(this.vx, this.vz) : null;
+    const want = target > 0 ? Math.atan2(tvx, tvz) : null;
+    const grip = body.grounded ? 1 : cfg.airControl * 0.4;
+    let goal = target;
+    if (want !== null) {
+      if (dir === null) dir = want;
+      const diff = Math.atan2(Math.sin(want - dir), Math.cos(want - dir));
+      if (Math.abs(diff) > 2.3 && v > 2.5 && body.grounded) goal = 0;               // reversal: plant the feet, brake first
+      else {
+        const max = (13 - Math.min(v, cfg.sprintSpeed) * 1.1) * grip * dt;          // the faster, the wider the turn
+        dir += Math.max(-max, Math.min(max, diff));
+        if (v <= 0.6 && body.grounded) dir = want;
+      }
+    }
+    if (body.grounded || target > 0) {
+      const rate = goal > v ? (v < cfg.runSpeed ? 11 : 4.5) : (goal > 0 ? 9 : 14);  // quick start, slow build into sprint, short skid to stop
+      const step = rate * grip * dt;
+      v += Math.max(-step, Math.min(step, goal - v));
+    }
+    this.vx = Math.sin(dir ?? 0) * v; this.vz = Math.cos(dir ?? 0) * v;
 
-    // facing
-    if (this.speed > 0.4) this.yaw = lerpAngle(this.yaw, Math.atan2(this.vx, this.vz), 1 - Math.exp(-14 * dt));
+    if (this.dodge) { this.vx = this.dodge.x; this.vz = this.dodge.z; }
+
+    // facing (a fighter keeps facing the opponent)
+    if (this.speed > 0.4 && !this.fighting) this.yaw = lerpAngle(this.yaw, Math.atan2(this.vx, this.vz), 1 - Math.exp(-11 * dt));
 
     // jump with buffering and coyote time
     this.coyote = body.grounded ? 0.1 : Math.max(0, this.coyote - dt);
@@ -48,14 +70,22 @@ export class PlayerController {
       body.vy = cfg.jumpSpeed; body.grounded = false; this.coyote = 0; this.jumpBuffer = 0;
     }
 
+    const fallSpeed = Math.max(0, -body.vy);
     this.physics.moveCharacter(body, this.vx * dt, this.vz * dt, dt, { radius: cfg.radius, height: cfg.height, stepHeight: cfg.stepHeight });
 
     // if movement was blocked, bleed the velocity so we do not "run in place" at full speed
     const moved = Math.hypot(body.x - this.prev.x, body.z - this.prev.z) / dt;
-    if (target > 0 && moved < this.speed * 0.4) { this.vx *= 0.8; this.vz *= 0.8; }
+    this.crash = null;
+    if (moved < this.speed * 0.4 && this.speed > 6.5) {                  // ran flat into something at sprint
+      this.crash = { vx: this.vx, vz: this.vz }; this.vx = this.vz = 0;
+    } else if (target > 0 && moved < this.speed * 0.4) { this.vx *= 0.8; this.vz *= 0.8; }
 
     // state machine
-    if (!wasGrounded && body.grounded) { this.state = PlayerState.LAND; this.landTimer = 0.18; }
+    if (!wasGrounded && body.grounded) {
+      this.state = PlayerState.LAND; this.landTimer = 0.18;
+      const keep = 1 - Math.min(0.5, Math.max(0, fallSpeed - 6) * 0.08);   // a heavy landing eats momentum
+      this.vx *= keep; this.vz *= keep;
+    }
     else if (!body.grounded) this.state = body.vy > 0.5 ? PlayerState.JUMP : PlayerState.FALL;
     else if (this.landTimer > 0) { this.landTimer -= dt; this.state = PlayerState.LAND; }
     else if (this.speed < 0.3) this.state = PlayerState.IDLE;

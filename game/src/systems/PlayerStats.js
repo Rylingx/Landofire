@@ -1,5 +1,5 @@
 // Health, armour, money and the held item. Pure data and rules: the HUD only reads it.
-export const MONEY_MAX = 99999999;                 // the HUD shows eight digits
+export const MONEY_MAX = 99999999;                 // largest amount the HUD has room for
 const whole = (v) => (Number.isFinite(v) ? Math.max(0, Math.round(v)) : 0);
 
 export class PlayerStats {

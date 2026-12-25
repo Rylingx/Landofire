@@ -11,7 +11,7 @@ import { clamp } from '../utils/math.js';
 export class ModelRig {
   static async load(renderer, cfg) {
     const handle = await renderer.loadModel(cfg.url, {
-      scale: cfg.height / cfg.nativeHeight, rotation: cfg.rotation, castShadow: true, vertexColorMaterial: true
+      scale: cfg.height / cfg.nativeHeight, rotation: cfg.rotation, castShadow: true, vertexColorMaterial: cfg.vertexColorMaterial !== false
     });
     const names = renderer.getAnimationNames(handle);
     const wanted = [cfg.clips.idle, cfg.clips.walk, cfg.clips.run];

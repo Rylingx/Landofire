@@ -25,7 +25,8 @@ function readGlb(url) {
   return { gl, acc };
 }
 const GLB = readGlb(new URL('../' + M.url, import.meta.url));
-const meshNode = (name) => GLB.gl.nodes.find((n) => n.name === name);
+const NPC = readGlb(new URL('../' + CONFIG.npc.model.url, import.meta.url));
+const npcNode = (name) => NPC.gl.nodes.find((n) => n.name === name);
 
 test('character file: clips named in the config exist, the skeleton is a 20-joint humanoid', () => {
   const clips = GLB.gl.animations.map((a) => a.name);
@@ -35,34 +36,28 @@ test('character file: clips named in the config exist, the skeleton is a 20-join
   for (const b of ['Hips', 'Chest', 'Head', 'LeftUpperArm', 'RightUpperLeg']) assert.ok(names.includes(b), 'missing bone ' + b);
 });
 
-test('character file: height matches the config (so the in-game scale is right), feet on the ground, Z up', () => {
-  let top = -Infinity, bottom = Infinity;
-  for (const n of GLB.gl.nodes) if (n.mesh !== undefined) {
-    const a = GLB.gl.accessors[GLB.gl.meshes[n.mesh].primitives[0].attributes.POSITION];
-    top = Math.max(top, a.max[2]); bottom = Math.min(bottom, a.min[2]);
-  }
-  assert.ok(Math.abs(top - M.nativeHeight) < 0.01, `file is ${top} tall, config says ${M.nativeHeight}`);
-  assert.ok(Math.abs(bottom) < 0.01, 'feet should be at 0');
-  const scale = M.height / M.nativeHeight;
-  assert.ok(scale > 0.5 && scale < 0.7);
+test('character file: height matches the config (so the in-game scale is right), feet on the ground, Y up', () => {
+  const a = GLB.gl.accessors[GLB.gl.meshes[0].primitives[0].attributes.POSITION];
+  assert.ok(Math.abs(a.max[1] - M.nativeHeight) < 0.01, `file is ${a.max[1]} tall, config says ${M.nativeHeight}`);
+  assert.ok(Math.abs(a.min[1]) < 0.01, 'feet should be at 0');
 });
 
-test('character file: corrected by tools/fix_character_glb.py (boots point forward, lapels follow the chest, arms hang)', () => {
-  for (const b of ['left_boot', 'right_boot']) {            // the face looks towards -Y, so the toe must too: the boot reaches further to -Y than to +Y
-    const a = GLB.gl.accessors[GLB.gl.meshes[meshNode(b).mesh].primitives[0].attributes.POSITION];
-    assert.ok(-a.min[1] > a.max[1] + 0.1, b + ' points backwards');
-  }
-  const joints = GLB.gl.skins[0].joints.map((j) => GLB.gl.nodes[j].name);
-  for (const l of ['lapel_-1', 'lapel_1']) {
-    const j = GLB.acc(GLB.gl.meshes[meshNode(l).mesh].primitives[0].attributes.JOINTS_0), w = GLB.acc(GLB.gl.meshes[meshNode(l).mesh].primitives[0].attributes.WEIGHTS_0);
-    for (let i = 0; i < j.count; i++) assert.equal(joints[j.data[i * 4]], 'Chest', l + ' must be bound to the chest');
-    assert.ok(w.data[0] > 0.99);
-  }
-  // upper-arm keys carry the 90 degree "lower the arm" rotation: after it the quaternion has a large Y component
-  const anim = GLB.gl.animations.find((a) => a.name === M.clips.walk);
-  for (const ch of anim.channels) if (GLB.gl.nodes[ch.target.node].name === 'LeftUpperArm') {
-    const q = GLB.acc(anim.samplers[ch.sampler].output); assert.ok(Math.abs(q.data[1]) > 0.6, 'arm clip not lowered');
-  }
+test('character file: 5-10 thousand triangles, textured, skin weights add up to 1', () => {
+  const prim = GLB.gl.meshes[0].primitives[0];
+  const tris = GLB.gl.accessors[prim.indices].count / 3;
+  assert.ok(tris >= 5000 && tris <= 10000, 'triangles: ' + tris);
+  assert.equal(GLB.gl.images.length, 1);
+  const w = GLB.acc(prim.attributes.WEIGHTS_0);
+  for (let i = 0; i < w.count; i++) assert.ok(Math.abs(w.data[i * 4] + w.data[i * 4 + 1] + w.data[i * 4 + 2] + w.data[i * 4 + 3] - 1) < 1e-4);
+});
+
+test('pedestrian file: the player mesh split into recolourable regions, same triangles, skeleton and clips', () => {
+  const tris = (g) => g.meshes.reduce((n, m) => n + g.accessors[m.primitives[0].indices].count / 3, 0);
+  assert.deepEqual(NPC.gl.meshes.map((m) => m.name), ['body', 'arms', 'shirt', 'jeans', 'shoes', 'cap']);
+  assert.equal(tris(NPC.gl), tris(GLB.gl));
+  for (const m of NPC.gl.meshes) assert.ok(npcNode(m.name), 'missing node ' + m.name);
+  assert.equal(NPC.gl.skins[0].joints.length, GLB.gl.skins[0].joints.length);
+  assert.deepEqual(NPC.gl.animations.map((a) => a.name), GLB.gl.animations.map((a) => a.name));
 });
 
 // ---- ModelRig (driven through the Null renderer) ---------------------------------------------------------------------

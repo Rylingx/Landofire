@@ -1,19 +1,13 @@
-// The player HUD, in the style of early-2000s open-world games: top right the held item, clock, armour, health
-// and money; district and car names bottom right; hit flash and "wasted" screen. Reads state, changes nothing.
+// The player HUD, in the style of mobile open-world games: top right health, armour and money; district and car names bottom right; hit flash and "wasted" screen. Reads state, changes nothing.
 import { ICONS } from './icons.js';
 import { NAMES } from './Minimap.js';
-import { chunkKind, worldToChunk, WORLD } from '../world/WorldData.js';
-import { hourAt } from '../world/DayNight.js';
+import { chunkKind, worldToChunk, inSea } from '../world/WorldData.js';
 
-const CARS = { sedan: 'Sedan', taxi: 'Taksi', hatch: 'Hetçbek', suv: 'Yolsuzluq', van: 'Furqon' };
+const CARS = { vaz: 'VAZ-2107', sedan: 'Sedan', taxi: 'Taksi', hatch: 'Hetçbek', suv: 'Yolsuzluq', van: 'Furqon' };
 
-export const formatMoney = (v) => '$' + String(Math.max(0, Math.floor(v))).padStart(8, '0');
-export const formatClock = (hour) => {
-  const m = Math.floor(hour * 60 + 1e-6) % 1440;
-  return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
-};
+export const formatMoney = (v) => '$' + String(Math.max(0, Math.floor(v)));
 export const zoneAt = (x, z) => {
-  if (z < WORLD.SEA_Z) return 'Xəzər dənizi';
+  if (inSea(x, z)) return 'Xəzər dənizi';
   const kind = chunkKind(worldToChunk(x), worldToChunk(z));
   return NAMES[kind] ?? null;
 };
@@ -24,14 +18,12 @@ export class StatusHud {
       const e = document.createElement('div'); e.className = cls; e.innerHTML = html; parent.appendChild(e); return e;
     };
     this.el = el('sa-hud',
-      '<div class="sa-top"><div class="sa-weapon"></div><div class="sa-right">' +
-      '<div class="sa-clock sa-text"></div>' +
-      '<div class="sa-bar sa-armor"><i></i></div>' +
-      '<div class="sa-bar sa-health"><i></i></div></div></div>' +
-      '<div class="sa-money sa-text"></div>');
+      '<div class="sa-box">' +
+      `<div class="sa-row sa-row-health">${ICONS.heart}<div class="sa-bar sa-health"><i></i></div></div>` +
+      `<div class="sa-row sa-row-armor">${ICONS.shield}<div class="sa-bar sa-armor"><i></i></div></div>` +
+      '</div><div class="sa-money sa-text"></div>');
     const q = (s) => this.el.querySelector(s);
-    this.weapon = q('.sa-weapon'); this.clock = q('.sa-clock'); this.money = q('.sa-money');
-    this.armor = q('.sa-armor'); this.health = q('.sa-health');
+    this.money = q('.sa-money'); this.armor = q('.sa-armor'); this.health = q('.sa-health');
     this.zone = el('sa-name sa-zone'); this.car = el('sa-name sa-car');
     this.flash = el('sa-flash');
     this.wasted = el('sa-wasted', '<span class="sa-text">HƏLAK OLDUN</span>');
@@ -52,15 +44,12 @@ export class StatusHud {
 
   update(dt, game) {
     const s = game.stats;
-    this._set('weapon', s.weapon, (id) => { this.weapon.innerHTML = ICONS[id] ?? ICONS.fist; });
-    this._set('clock', formatClock(hourAt(game.time, game.hourShift || 0)), (v) => { this.clock.textContent = v; });
     this._set('health', s.health / s.maxHealth, (v) => {
       this.health.firstChild.style.width = v * 100 + '%';
       this.health.classList.toggle('low', v <= 0.2);
     });
     this._set('armor', s.armor / s.maxArmor, (v) => {
       this.armor.firstChild.style.width = v * 100 + '%';
-      this.armor.style.visibility = v > 0 ? 'visible' : 'hidden';
     });
     if (this._cash === null) this._cash = s.money;
     const gap = s.money - this._cash;

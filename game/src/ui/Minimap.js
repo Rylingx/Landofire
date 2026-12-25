@@ -1,23 +1,23 @@
 import { chunkKind, chunkLayout, worldToChunk, WORLD } from '../world/WorldData.js';
 
 // Radar (player + your markers only) and, on tap, a full map with district names. Reads game state, changes nothing.
-const BLOCK = { centralpark: '#3f6b3a', tiergarten: '#3f6b3a', hillpark: '#4f7a3f', sea: '#2f7fb0', oldcity: '#9a8560', flame: '#b0603a' };
+const BLOCK = { centralpark: '#3f6b3a', tiergarten: '#3f6b3a', hillpark: '#4f7a3f', sea: '#2f7fb0', shore: '#5c8a48', oldcity: '#9a8560', flame: '#b0603a' };
 export const NAMES = {
-  boulevard: 'Dənizkənarı Bulvar', oldcity: 'İçərişəhər', nizami: 'Nizami küçəsi', flame: 'Flame Towers', hillpark: 'Təpə Parkı',
-  modern: 'Müasir Mərkəz', midtown: 'Midtaun', berlin: 'Berlin məhəlləsi', times: 'Times Meydanı', tiergarten: 'Tirgarten',
-  pariser: 'Brandenburq Qapısı', centralpark: 'Mərkəzi Park', brownstone: 'Qəhvəyi Evlər', plattenbau: 'Panel Evlər', govhouse: 'Hökumət Evi'
+  boulevard: 'Dənizkənarı Bulvar', oldcity: 'İçərişəhər', nizami: 'Nizami küçəsi', flame: 'Alov Qüllələri', hillpark: 'Dağüstü Park',
+  modern: 'Ağ Şəhər', midtown: 'Nəsimi', berlin: 'Yasamal', times: 'Fəvvarələr Meydanı', tiergarten: 'Badamdar Parkı',
+  pariser: 'Azadlıq Meydanı', centralpark: 'Mərkəzi Park', brownstone: 'Nərimanov', plattenbau: 'Əhmədli', govhouse: 'Hökumət Evi'
 };
 const KEY = 'lof-markers', R = WORLD.FLAT_RADIUS, S = WORLD.S;
 
 // Draws the city with (cx, cz) world point in the middle of a size×size area, k pixels per metre.
-function drawCity(g, size, k, cx0, cz0) {
-  const X = (x) => (x - cx0) * k + size / 2, Y = (z) => (z - cz0) * k + size / 2;
-  g.fillStyle = '#2b2e33'; g.fillRect(0, 0, size, size);                 // roads
-  const r = Math.ceil(size / 2 / k / S), pcx = worldToChunk(cx0), pcz = worldToChunk(cz0);
+function drawCity(g, w, k, cx0, cz0, h = w, dark = false) {
+  const X = (x) => (x - cx0) * k + w / 2, Y = (z) => (z - cz0) * k + h / 2;
+  g.fillStyle = dark ? '#565656' : '#2b2e33'; g.fillRect(0, 0, w, h);    // roads
+  const r = Math.ceil(Math.max(w, h) / 2 / k / S), pcx = worldToChunk(cx0), pcz = worldToChunk(cz0);
   for (let cx = pcx - r; cx <= pcx + r; cx++) for (let cz = pcz - r; cz <= pcz + r; cz++) {
-    const kind = chunkKind(cx, cz), open = kind === 'sea' || kind === 'forest' || kind === 'meadow';
+    const kind = chunkKind(cx, cz), open = kind === 'sea' || kind === 'shore';
     const l = open ? { x0: -S / 2, x1: S / 2, z0: -S / 2, z1: S / 2 } : chunkLayout(cx, cz);
-    g.fillStyle = BLOCK[kind] || (open ? '#4f7040' : '#8d8a84');
+    g.fillStyle = dark ? (kind === 'sea' ? '#24333f' : '#303030') : BLOCK[kind] || (open ? '#4f7040' : '#8d8a84');
     g.fillRect(X(cx * S + l.x0), Y(cz * S + l.z0), (l.x1 - l.x0) * k + 0.5, (l.z1 - l.z0) * k + 0.5);
   }
   return { X, Y };
@@ -31,10 +31,15 @@ function arrow(g, x, y, yaw, s) {
   g.lineTo(x - f[0] * s * 0.7 - f[1] * s * 0.7, y - f[1] * s * 0.7 + f[0] * s * 0.7);
   g.fill();
 }
+function carMark(g, x, y) {
+  g.fillStyle = '#fff';
+  g.fillRect(x - 12, y - 2, 24, 10); g.fillRect(x - 7, y - 9, 14, 8); g.fillRect(x - 10, y + 8, 5, 4); g.fillRect(x + 5, y + 8, 5, 4);
+}
 // One label per district, at the middle of its blocks.
 export function districtLabels() {
   const sum = {};
-  for (let cx = -4; cx <= 4; cx++) for (let cz = -4; cz <= 4; cz++) {
+  const N = WORLD.CITY_RADIUS_CHUNKS;
+  for (let cx = -N; cx <= N; cx++) for (let cz = -N; cz <= N; cz++) {
     const q = (sum[chunkKind(cx, cz)] ||= { x: 0, z: 0, n: 0 });
     q.x += cx * S; q.z += cz * S; q.n++;
   }
@@ -47,13 +52,14 @@ export function toggleMarker(list, x, z, reach) {
 }
 
 export class Minimap {
-  constructor({ root, size = 96, range = 200 }) {
-    const c = document.createElement('canvas'), dpr = Math.min(2, window.devicePixelRatio || 1);
-    c.width = c.height = size * dpr;
-    c.style.cssText = `position:absolute;left:calc(10px + env(safe-area-inset-left));top:calc(10px + env(safe-area-inset-top));width:${size}px;height:${size}px;border-radius:50%;border:5px solid #0a0a0a;box-shadow:0 0 0 1px rgba(255,255,255,.35);pointer-events:auto;touch-action:manipulation;z-index:40`;
+  constructor({ root, width = 270, height = 197, range = 200 }) {      // size in HUD units (--u in styles.css)
+    const c = document.createElement('canvas'), k = 0.9;               // backing pixels per unit
+    c.width = width * k; c.height = height * k; c.className = 'mm';
     c.addEventListener('click', () => this.open());
     root.appendChild(c);
-    this.root = root; this.ctx = c.getContext('2d'); this.px = size * dpr; this.range = range; this.wait = 0;
+    const north = document.createElement('div'); north.className = 'mm-north'; north.textContent = 'N';   // the radar is north-up
+    root.appendChild(north);
+    this.root = root; this.ctx = c.getContext('2d'); this.w = c.width; this.h = c.height; this.range = range; this.wait = 0;
     this.markers = []; this.big = null;
     try { this.markers = JSON.parse(localStorage.getItem(KEY)) || []; } catch { /* storage unavailable */ }
   }
@@ -113,20 +119,17 @@ export class Minimap {
   update(dt, game) {
     if ((this.wait -= dt) > 0) return;      // 15 redraws a second is plenty
     this.wait = 1 / 15;
-    const g = this.ctx, me = game.player.body, half = this.px / 2;
+    const g = this.ctx, me = game.player.body, hw = this.w / 2, hh = this.h / 2;
     this.me = me; this.yaw = game.player.yaw;
     if (this.big) { this.drawBig(); return; }
-    const { X, Y } = drawCity(g, this.px, this.px / (this.range * 2), me.x, me.z);
-    for (const m of this.markers) {                       // a far marker sticks to the rim, pointing the way
-      let x = X(m.x) - half, y = Y(m.z) - half;
-      const d = Math.hypot(x, y), max = half * 0.86;
-      if (d > max) { x *= max / d; y *= max / d; }
-      dot(g, x + half, y + half, this.px * 0.04, '#ff3b5c');
-    }
-    arrow(g, half, half, this.yaw, this.px * 0.07);
-    // north marker on the rim (the radar is north-up)
-    dot(g, half, this.px * 0.09, this.px * 0.075, '#0a0a0a');
-    g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.font = `900 ${this.px * 0.1}px sans-serif`; g.fillText('Ş', half, this.px * 0.092);
+    const { X, Y } = drawCity(g, this.w, this.w / (this.range * 2), me.x, me.z, this.h, true);
+    const rim = (wx, wz) => {                              // a far marker sticks to the edge, pointing the way
+      const x = X(wx) - hw, y = Y(wz) - hh, s = Math.min(1, (hw - 14) / (Math.abs(x) || 1), (hh - 14) / (Math.abs(y) || 1));
+      return [hw + x * s, hh + y * s];
+    };
+    for (const m of this.markers) dot(g, ...rim(m.x, m.z), 8, '#ff3b5c');
+    const parked = game.driving?.parked;                   // where you left the car
+    if (parked && !game.driving.driving) carMark(g, ...rim(parked.x, parked.z));
+    arrow(g, hw, hh, this.yaw, 17);
   }
 }

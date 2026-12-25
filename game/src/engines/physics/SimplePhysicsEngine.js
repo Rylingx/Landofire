@@ -90,7 +90,7 @@ export class SimplePhysicsEngine extends PhysicsEngine {
       }
     }
     p[1] += v[1] * dt;
-    let floor = this.heightFn(p[0], p[2]);
+    let floor = this.heightFn(p[0], p[2], p[1]);
     for (const c of this.queryBoxes(p[0] - h[0], p[2] - h[2], p[0] + h[0], p[2] + h[2])) {
       if (p[0] + h[0] > c.min[0] && p[0] - h[0] < c.max[0] && p[2] + h[2] > c.min[2] && p[2] - h[2] < c.max[2] && c.max[1] > floor && c.max[1] <= p[1] - v[1] * dt - h[1] + 0.3) floor = c.max[1];
     }
@@ -152,7 +152,7 @@ export class SimplePhysicsEngine extends PhysicsEngine {
     }
     // vertical
     state.y += state.vy * dt;
-    let ground = this.heightFn(state.x, state.z);
+    let ground = this.heightFn(state.x, state.z, state.y);
     for (const c of this.queryBoxes(state.x - radius, state.z - radius, state.x + radius, state.z + radius)) {
       if (state.x + radius > c.min[0] && state.x - radius < c.max[0] && state.z + radius > c.min[2] && state.z - radius < c.max[2]) {
         if (c.max[1] <= state.y + stepHeight + 0.001 && c.max[1] > ground) ground = c.max[1];
@@ -172,7 +172,7 @@ export class SimplePhysicsEngine extends PhysicsEngine {
   _moveAxis(s, dx, dz, r, h, step) {
     if (dx === 0 && dz === 0) return;
     const nx = s.x + dx, nz = s.z + dz;
-    const baseGround = this.heightFn(nx, nz);
+    const baseGround = this.heightFn(nx, nz, s.y);
     // terrain slope too steep to climb
     if (baseGround - s.y > step) return;
     for (const c of this.queryBoxes(nx - r, nz - r, nx + r, nz + r)) {
